@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Semaphore Pro</title>
+    
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous"></script>
+
+    <style>
+        :root {
+            --bg-main: #0f0f13;
+            --bg-card: #1a1a24;
+            --primary: #00ff88;
+            --accent: #ff3e6c;
+            --text: #ffffff;
+            --text-muted: #8a8a9e;
+        }
+
+        body {
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            text-align: center;
+            background-color: var(--bg-main);
+            color: var(--text);
+            margin: 0;
+            padding: 20px;
+        }
+
+        h1 {
+            font-size: 2.5rem;
+            font-weight: 800;
+            background: linear-gradient(45deg, var(--primary), #00bcff);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 25px;
+        }
+
+        .mode-selector {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            margin-bottom: 25px;
+        }
+
+        .mode-btn {
+            background: var(--bg-card);
+            color: var(--text-muted);
+            border: 2px solid #2d2d3d;
+            padding: 12px 25px;
+            font-size: 16px;
+            font-weight: 600;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .mode-btn.active {
+            color: var(--primary);
+            border-color: var(--primary);
+            background: rgba(0, 255, 136, 0.05);
+            box-shadow: 0 0 15px rgba(0, 255, 136, 0.2);
+        }
+
+        .stats-container {
+            display: flex;
+            justify-content: center;
+            gap: 30px;
+            margin-bottom: 25px;
+        }
+
+        .stat-box {
+            background: var(--bg-card);
+            padding: 15px 30px;
+            border-radius: 16px;
+            min-width: 100px;
+            border: 1px solid #2d2d3d;
+        }
+
+        .stat-box .label {
+            font-size: 12px;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            letter-spacing: 1px;
+            margin-bottom: 5px;
+        }
+
+        .stat-box .count {
+            font-size: 28px;
+            font-weight: 700;
+        }
+
+        .stat-box.success-box { border-left: 4px solid var(--primary); }
+        .stat-box.failed-box { border-left: 4px solid var(--accent); }
+
+        .main-layout {
+            display: flex;
+            justify-content: center;
+            gap: 30px;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .camera-wrapper {
+            position: relative;
+            width: 640px;
+            height: 480px;
+            border-radius: 20px;
+            overflow: hidden;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.6);
+            border: 2px solid #2d2d3d;
+            background: #000;
+        }
+
+        /* Thay vì display: none, ta ẩn bằng cách thu nhỏ để trình duyệt vẫn cho phép camera chạy ngầm */
+        #webcam { 
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            opacity: 0.01;
+        }
+        
+        #output_canvas {
+            position: absolute;
+            left: 0; top: 0; width: 100%; height: 100%;
+            transform: scaleX(-1);
+        }
+
+        .panel-right {
+            width: 400px;
+            background: var(--bg-card);
+            padding: 30px;
+            border-radius: 20px;
+            text-align: left;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+            border: 1px solid #2d2d3d;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        #target-word-display {
+            font-size: 20px;
+            letter-spacing: 2px;
+            color: var(--text-muted);
+            margin-bottom: 10px;
+        }
+
+        #target-box {
+            font-size: 80px;
+            font-weight: 900;
+            color: #ffeb3b;
+            text-align: center;
+            background: #0f0f13;
+            border-radius: 16px;
+            padding: 15px;
+            margin: 10px 0 25px 0;
+            border: 2px dashed #ffeb3b;
+        }
+
+        #feedback {
+            font-size: 24px;
+            font-weight: 800;
+            padding: 18px;
+            margin-top: 20px;
+            border-radius: 12px;
+            display: block;
+            text-align: center;
+            letter-spacing: 1px;
+            background: #15151f;
+            border: 1px solid #2d2d3d;
+        }
+
+        .correct { color: var(--primary) !important; border-color: var(--primary) !important; background: rgba(0,255,136,0.1) !important; }
+        .incorrect { color: var(--accent) !important; border-color: var(--accent) !important; background: rgba(255,62,108,0.1) !important; }
+
+        .instruction-card {
+            background: #0f0f13;
+            padding: 20px;
+            border-radius: 12px;
+            border: 1px solid #2d2d3d;
+            margin-top: 15px;
+            min-height: 100px;
+        }
+
+        .instruction-card h4 {
+            margin: 0 0 10px 0;
+            color: var(--text-muted);
+            font-size: 14px;
+            text-transform: uppercase;
+        }
+
+        .instruction-card p {
+            margin: 0;
+            font-size: 15px;
+            line-height: 1.6;
+            color: #e1e1e6;
+        }
+
+        .action-btn {
+            background: linear-gradient(135deg, #2d2d3d, #1a1a24);
+            color: var(--text);
+            border: 1px solid #3d3d52;
+            padding: 14px;
+            font-size: 16px;
+            font-weight: 700;
+            border-radius: 12px;
+            cursor: pointer;
+            width: 100%;
+            margin-top: 20px;
+            transition: all 0.2s ease;
+        }
+
+        .action-btn:hover {
+            background: #2d2d3d;
+            border-color: var(--text-muted);
+        }
+    </style>
+</head>
+<body>
+
+    <h1>AI SEMAPHORE ACADEMY</h1>
+
+    <div class="mode-selector">
+        <button id="mode-char" class="mode-btn active" onclick="switchMode('CHAR')">Luyện Kí Tự Đơn</button>
+        <button id="mode-word" class="mode-btn" onclick="switchMode('WORD')">Luyện Từ Ngữ</button>
+    </div>
+
+    <div class="stats-container">
+        <div class="stat-box success-box">
+            <div class="label">Số Chữ Đúng</div>
+            <div id="stat-correct" class="count" style="color: var(--primary);">0</div>
+        </div>
+        <div class="stat-box failed-box">
+            <div class="label">Số Chữ Sai</div>
+            <div id="stat-incorrect" class="count" style="color: var(--accent);">0</div>
+        </div>
+    </div>
+
+    <div class="main-layout">
+        <div>
+            <div class="camera-wrapper">
+                <video id="webcam" autoplay playsinline muted></video>
+                <canvas id="output_canvas" width="640" height="480"></canvas>
+            </div>
+            <div id="feedback">Đang kết nối camera...</div>
+        </div>
+
+        <div class="panel-right">
+            <div>
+                <div id="target-word-display">MỤC TIÊU HIỆN TẠI:</div>
+                <div id="target-box">?</div>
+                
+                <div class="instruction-card">
+                    <h4>Hướng dẫn điều chỉnh tư thế</h4>
+                    <p id="adjust-instruction">Đang tải mô hình trí tuệ nhân tạo...</p>
+                </div>
+            </div>
+            
+            <button class="action-btn" onclick="skipQuestion()">Bỏ qua kí tự này</button>
+        </div>
+    </div>
+
+    <script>
+        const videoElement = document.getElementById('webcam');
+        const canvasElement = document.getElementById('output_canvas');
+        const canvasCtx = canvasElement.getContext('2d');
+        const feedbackElement = document.getElementById('feedback');
+        const targetBox = document.getElementById('target-box');
+        const targetWordDisplay = document.getElementById('target-word-display');
+        const adjustInstructionElement = document.getElementById('adjust-instruction');
+        const statCorrectElement = document.getElementById('stat-correct');
+        const statIncorrectElement = document.getElementById('stat-incorrect');
+
+        const semaphoreDatabase = {
+            'T': { leftMin: 75, leftMax: 105, rightMin: 75, rightMax: 105, desc: "Dang thẳng cả 2 tay rộng sang hai bên tạo góc vuông 90° so với thân mình." },
+            'A': { leftMin: 0, leftMax: 25, rightMin: 30, rightMax: 60, desc: "Tay trái ép sát đùi (0°). Tay phải mở rộng xuống phía dưới tạo góc chéo 45°." },
+            'R': { leftMin: 75, leftMax: 105, rightMin: 0, rightMax: 25, desc: "Tay trái dang ngang vai (90°). Tay phải ép sát đùi đứng thẳng (0°)." },
+            'D': { leftMin: 0, leftMax: 25, rightMin: 160, rightMax: 180, desc: "Tay trái khép sát người (0°). Tay phải đưa thẳng trục lên trời vuông góc (180°)." }
+        };
+
+        const vocabularyList = ["RADAR", "DATA", "TART", "ATAD"];
+        
+        let currentMode = 'CHAR';
+        let currentTargetChar = "";
+        let currentWordIndex = 0;
+        let currentWordString = "";
+        
+        let countCorrect = 0;
+        let countIncorrect = 0;
+
+        let poseHoldCounter = 0;
+        const HOLD_REQUIRED_FRAMES = 25; 
+        let hasCountedErrorThisTurn = false;
+
+        function switchMode(mode) {
+            currentMode = mode;
+            document.getElementById('mode-char').classList.toggle('active', mode === 'CHAR');
+            document.getElementById('mode-word').classList.toggle('active', mode === 'WORD');
+            resetExercise();
+        }
+
+        function resetExercise() {
+            poseHoldCounter = 0;
+            hasCountedErrorThisTurn = false;
+            if (currentMode === 'CHAR') {
+                targetWordDisplay.innerText = "MỤC TIÊU HIỆN TẠI:";
+                let chars = Object.keys(semaphoreDatabase);
+                currentTargetChar = chars[Math.floor(Math.random() * chars.length)];
+                targetBox.innerText = currentTargetChar;
+            } else {
+                currentWordString = vocabularyList[Math.floor(Math.random() * vocabularyList.length)];
+                currentWordIndex = 0;
+                currentTargetChar = currentWordString[currentWordIndex];
+                targetWordDisplay.innerText = `LUYỆN TỪ: ${currentWordString}`;
+                updateWordDisplay();
+            }
+            feedbackElement.innerText = "HÃY TẠO DÁNG!";
+            feedbackElement.className = "";
+            adjustInstructionElement.innerText = "Hãy đứng lùi lại và giơ cờ theo chữ cái yêu cầu.";
+        }
+
+        function updateWordDisplay() {
+            let highlighted = "";
+            for(let i=0; i<currentWordString.length; i++) {
+                if(i === currentWordIndex) {
+                    highlighted += `<span style="color:#ffeb3b; text-decoration:underline;">${currentWordString[i]}</span>`;
+                } else if(i < currentWordIndex) {
+                    highlighted += `<span style="color:var(--primary); opacity:0.5;">${currentWordString[i]}</span>`;
+                } else {
+                    highlighted += `<span style="color:#fff;">${currentWordString[i]}</span>`;
+                }
+            }
+            targetBox.innerHTML = highlighted;
+        }
+
+        function skipQuestion() {
+            resetExercise();
+        }
+
+        function calculateAngle(p1, p2, p3) {
+            let radians = Math.atan2(p3.y - p2.y, p3.x - p2.x) - Math.atan2(p1.y - p2.y, p1.x - p2.x);
+            let angle = Math.abs((radians * 180.0) / Math.PI);
+            if (angle > 180.0) angle = 360 - angle;
+            return angle;
+        }
+
+        function onResults(results) {
+            canvasCtx.save();
+            canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+            canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+
+            if (results.poseLandmarks) {
+                const leftShoulder = results.poseLandmarks[11];
+                const rightShoulder = results.poseLandmarks[12];
+                const leftElbow = results.poseLandmarks[13];
+                const rightElbow = results.poseLandmarks[14];
+                const leftHip = results.poseLandmarks[23];
+                const rightHip = results.poseLandmarks[24];
+
+                const leftArmAngle = calculateAngle(leftHip, leftShoulder, leftElbow);
+                const rightArmAngle = calculateAngle(rightHip, rightShoulder, rightElbow);
+
+                const rule = semaphoreDatabase[currentTargetChar];
+                let isLeftCorrect = leftArmAngle >= rule.leftMin && leftArmAngle <= rule.leftMax;
+                let isRightCorrect = rightArmAngle >= rule.rightMin && rightArmAngle <= rule.rightMax;
+
+                if (isLeftCorrect && isRightCorrect) {
+                    poseHoldCounter++;
+                    feedbackElement.innerText = "ĐÚNG!";
+                    feedbackElement.className = "correct";
+                    adjustInstructionElement.innerHTML = `<span style="color:var(--primary)">Tư thế hoàn hảo! Giữ vững cơ thể để hệ thống xác nhận.</span>`;
+                    hasCountedErrorThisTurn = false;
+
+                    if (poseHoldCounter >= HOLD_REQUIRED_FRAMES) {
+                        countCorrect++;
+                        statCorrectElement.innerText = countCorrect;
+                        poseHoldCounter = 0;
+
+                        if (currentMode === 'CHAR') {
+                            resetExercise();
+                        } else {
+                            currentWordIndex++;
+                            if (currentWordIndex >= currentWordString.length) {
+                                feedbackElement.innerText = "HOÀN THÀNH TỪ!";
+                                setTimeout(resetExercise, 1500);
+                            } else {
+                                currentTargetChar = currentWordString[currentWordIndex];
+                                updateWordDisplay();
+                            }
+                        }
+                    }
+                } else {
+                    poseHoldCounter = 0;
+                    feedbackElement.innerText = "SAI RỒI!";
+                    feedbackElement.className = "incorrect";
+
+                    if (!hasCountedErrorThisTurn) {
+                        countIncorrect++;
+                        statIncorrectElement.innerText = countIncorrect;
+                        hasCountedErrorThisTurn = true;
+                    }
+
+                    let advice = `<strong>Yêu cầu của chữ ${currentTargetChar}:</strong> ${rule.desc}<br><br><strong>Hiện tại của bạn:</strong><br>`;
+                    advice += `• Tay trái: ${Math.round(leftArmAngle)}° (${isLeftCorrect ? 'Đạt' : 'Chưa đúng góc'}).<br>`;
+                    advice += `• Tay phải: ${Math.round(rightArmAngle)}° (${isRightCorrect ? 'Đạt' : 'Chưa đúng góc'}).`;
+                    adjustInstructionElement.innerHTML = advice;
+                }
+            } else {
+                poseHoldCounter = 0;
+                feedbackElement.innerText = "Không tìm thấy người.";
+                feedbackElement.className = "";
+            }
+            canvasCtx.restore();
+        }
+
+        const pose = new Pose({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}` });
+        pose.setOptions({ modelComplexity: 1, smoothLandmarks: true, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+        pose.onResults(onResults);
+
+        async function startCamera() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+                videoElement.srcObject = stream;
+                
+                // Sử dụng thư viện Camera Utils của Mediapipe để tối ưu luồng đọc trơn tru nhất
+                const camera = new Camera(videoElement, {
+                    onFrame: async () => {
+                        await pose.send({image: videoElement});
+                    },
+                    width: 640,
+                    height: 480
+                });
+                
+                camera.start().then(() => {
+                    resetExercise();
+                });
+
+            } catch (error) {
+                feedbackElement.innerText = "Lỗi kết nối camera hoặc chưa cấp quyền.";
+                feedbackElement.className = "incorrect";
+            }
+        }
+        startCamera();
+    </script>
+</body>
+</html>
